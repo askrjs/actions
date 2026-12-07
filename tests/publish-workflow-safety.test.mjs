@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 const workflowUrl = new URL("../.github/workflows/publish-package.yml", import.meta.url);
@@ -11,9 +14,10 @@ test("should ensure the publish workflow does not execute caller-selected comman
   assert.match(workflow, /name: Run complete release gate\n\s+run: npm run check/);
   assert.match(
     workflow,
-    /name: Publish to npm\n\s+run: npm publish --provenance --access public/,
+    /name: Stage package on npm\n\s+run: npm stage publish --provenance --access public --registry=https:\/\/registry\.npmjs\.org/,
   );
   assert.doesNotMatch(workflow, /actions\/publish-package/);
+  assert.doesNotMatch(workflow, /npm (?:publish|stage approve)\b/);
 });
 
 test("should ensure write and OIDC permissions are isolated to the post-verification job", async () => {
@@ -59,6 +63,31 @@ test("should gate artifact preparation on completed main CI and isolate npm uplo
   assert.match(publish, /environment: npm/);
   assert.match(publish, /id-token: write/);
   assert.ok(publish.indexOf("Verify archive digest") < publish.indexOf("Create release tag"));
-  assert.match(publish, /npm publish \.\/package\.tgz --ignore-scripts --provenance --access public/);
+  assert.ok(publish.indexOf("Create release tag") < publish.indexOf("Stage verified archive on npm"));
+  assert.match(publish, /npm stage publish \.\/package\.tgz --ignore-scripts --provenance --access public --registry=https:\/\/registry\.npmjs\.org/);
+  assert.doesNotMatch(workflow, /npm (?:publish|stage approve)\b/);
   assert.doesNotMatch(publish, /npm (?:ci|install|run|pack)\b/);
+});
+
+test("should report a staged release only after npm accepts the archive", async (t) => {
+  const workflow = await readFile(verifiedWorkflowUrl, "utf8");
+  const step = workflow.match(/- name: Stage verified archive on npm\n[^\n]+\n\s+shell: bash\n\s+run: \|\n((?: {10}[^\n]*\n)+)/);
+  assert.ok(step);
+  const script = step[1].replace(/^ {10}/gm, "");
+  const directory = await mkdtemp(join(tmpdir(), "askr-stage-summary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+
+  for (const status of [0, 1]) {
+    const summary = join(directory, `${status}.md`);
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `npm() { return ${status}; }\n${script}`], {
+      env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, status, result.stderr);
+    if (status === 0) {
+      assert.match(await readFile(summary, "utf8"), /The archive is staged\./);
+    } else {
+      await assert.rejects(readFile(summary), { code: "ENOENT" });
+    }
+  }
 });

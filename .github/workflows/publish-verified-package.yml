@@ -1,4 +1,4 @@
-name: Publish CI-verified Askr package
+name: Stage CI-verified Askr package
 
 on:
   workflow_call:
@@ -92,7 +92,7 @@ jobs:
           overwrite: true
 
   publish:
-    name: Tag and publish verified archive
+    name: Tag and stage verified archive
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -143,6 +143,9 @@ jobs:
         with:
           tag: ${{ needs.prepare.outputs.tag }}
 
-      - name: Publish verified archive to npm
+      - name: Stage verified archive on npm
         working-directory: ${{ runner.temp }}/askr-release
-        run: npm publish ./package.tgz --ignore-scripts --provenance --access public --registry=https://registry.npmjs.org
+        shell: bash
+        run: |
+          npm stage publish ./package.tgz --ignore-scripts --provenance --access public --registry=https://registry.npmjs.org
+          printf '%s\n' 'The archive is staged. A package maintainer can review and approve it from Staged Packages on npmjs.com.' >> "$GITHUB_STEP_SUMMARY"

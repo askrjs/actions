@@ -1,4 +1,4 @@
-name: Publish Askr package
+name: Stage Askr package
 
 on:
   workflow_call:
@@ -49,7 +49,7 @@ jobs:
         run: npm run check
 
   publish:
-    name: Tag and publish
+    name: Tag and stage
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -107,5 +107,5 @@ jobs:
         uses: askrjs/actions/actions/create-tag@main
         with:
           tag: ${{ steps.version.outputs.tag }}
-      - name: Publish to npm
-        run: npm publish --provenance --access public
+      - name: Stage package on npm
+        run: npm stage publish --provenance --access public --registry=https://registry.npmjs.org

@@ -13,7 +13,7 @@ Reusable GitHub Actions for npm package repositories.
 - `actions/validate-package-contract` — enforce shared Askr package metadata and release commands
 - `actions/resolve-npm-tag` — map a semver tag to an npm dist-tag
 - `actions/qualify-candidate-graph` — reconstruct the reviewed 0.5.0 graph locally for ordinary prepublication CI
-- `.github/workflows/publish-verified-package.yml` — reuse successful main CI, then prepare, tag, and publish one verified archive
+- `.github/workflows/publish-verified-package.yml` — reuse successful main CI, then prepare, tag, and stage one verified archive on npm
 
 ## Usage
 
@@ -31,6 +31,11 @@ verified archive to npm from the caller's `npm` environment. Package code runs
 during preparation with read permissions. The upload job uses the prepared
 archive and does not run package lifecycle scripts. Rerun CI before dispatching
 publication if the current commit has no successful main CI run.
+
+Configure the package's npm trusted publisher for the calling `publish.yml`
+workflow and its `npm` environment. Allow staging and leave direct publishing
+disabled. The workflow records the stage ID in the npm step log. A maintainer
+reviews and approves the version under Staged Packages on npmjs.com with 2FA.
 
 ### Compute a release tag
 
