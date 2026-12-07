@@ -16,11 +16,28 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       digest: ${{ steps.archive.outputs.digest }}
+      publish-mode: ${{ steps.publish-mode.outputs.mode }}
     steps:
       - name: Require green main CI
         uses: askrjs/actions/actions/require-main-ci@main
         with:
           token: ${{ github.token }}
+
+      - name: Validate npm publish mode
+        id: publish-mode
+        shell: bash
+        env:
+          NPM_PUBLISH_MODE: ${{ vars.NPM_PUBLISH_MODE || 'direct' }}
+        run: |
+          case "$NPM_PUBLISH_MODE" in
+            direct|staged)
+              printf 'mode=%s\n' "$NPM_PUBLISH_MODE" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              printf 'Invalid NPM_PUBLISH_MODE %q. Set the repository variable to direct or staged.\n' "$NPM_PUBLISH_MODE" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Checkout release commit
         uses: actions/checkout@v7.0.1
@@ -144,5 +161,13 @@ jobs:
           tag: ${{ needs.prepare.outputs.tag }}
 
       - name: Publish verified archive to npm
+        if: needs.prepare.outputs.publish-mode == 'direct'
         working-directory: ${{ runner.temp }}/askr-release
         run: npm publish ./package.tgz --ignore-scripts --provenance --access public --registry=https://registry.npmjs.org
+
+      - name: Stage verified archive on npm
+        if: needs.prepare.outputs.publish-mode == 'staged'
+        working-directory: ${{ runner.temp }}/askr-release
+        run: |
+          npm stage publish ./package.tgz --ignore-scripts --provenance --access public --registry=https://registry.npmjs.org
+          printf '%s\n' 'The archive is staged. A package maintainer can review and approve it from Staged Packages on npmjs.com.' >> "$GITHUB_STEP_SUMMARY"

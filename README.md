@@ -32,6 +32,14 @@ during preparation with read permissions. The upload job uses the prepared
 archive and does not run package lifecycle scripts. Rerun CI before dispatching
 publication if the current commit has no successful main CI run.
 
+For staged releases, set the calling repository's `NPM_PUBLISH_MODE` Actions
+variable to `staged` and configure the package's npm trusted publisher to allow
+staging from `publish.yml` in the `npm` environment. The workflow submits the
+verified archive and records its stage ID in the npm step log. A maintainer
+reviews and approves the version under Staged Packages on npmjs.com with 2FA.
+The default mode is `direct`, which requires the trusted publisher's direct
+publish permission.
+
 ### Compute a release tag
 
 ```yaml
