@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 const workflowUrl = new URL("../.github/workflows/publish-package.yml", import.meta.url);
@@ -67,18 +69,25 @@ test("should gate artifact preparation on completed main CI and isolate npm uplo
   assert.doesNotMatch(publish, /npm (?:ci|install|run|pack)\b/);
 });
 
-test("should report a staged release only after npm accepts the archive", async () => {
+test("should report a staged release only after npm accepts the archive", async (t) => {
   const workflow = await readFile(verifiedWorkflowUrl, "utf8");
   const step = workflow.match(/- name: Stage verified archive on npm\n[^\n]+\n\s+shell: bash\n\s+run: \|\n((?: {10}[^\n]*\n)+)/);
   assert.ok(step);
   const script = step[1].replace(/^ {10}/gm, "");
+  const directory = await mkdtemp(join(tmpdir(), "askr-stage-summary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
 
   for (const status of [0, 1]) {
+    const summary = join(directory, `${status}.md`);
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `npm() { return ${status}; }\n${script}`], {
-      env: { ...process.env, GITHUB_STEP_SUMMARY: "/dev/stdout" },
+      env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
       encoding: "utf8",
     });
     assert.equal(result.status, status, result.stderr);
-    assert.equal(result.stdout.includes("The archive is staged."), status === 0);
+    if (status === 0) {
+      assert.match(await readFile(summary, "utf8"), /The archive is staged\./);
+    } else {
+      await assert.rejects(readFile(summary), { code: "ENOENT" });
+    }
   }
 });
